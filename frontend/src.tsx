@@ -2,7 +2,8 @@ import {useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
 import type {Session} from '@supabase/supabase-js';
-import {auth,api} from './api';
+import {auth,api,initialRecovery,initialAuthError,persistRecovery} from './api';
+import {AuthPanel} from './AuthPanel';
 import {dueIds,empty,sample,shuffle} from './data';
 import type {Attempt,Data,Fields,Word} from './data';
 import './style.css';
@@ -22,8 +23,7 @@ function App(){
   const [loading,setLoading]=useState(!!auth);
   const [loadError,setLoadError]=useState('');
   const [reload,setReload]=useState(0);
-  const [email,setEmail]=useState('');
-  const [loginMessage,setLoginMessage]=useState('');
+  const [recovery,setRecovery]=useState(initialRecovery);
   const [page,setPage]=useState<'words'|'review'>('words');
   const [query,setQuery]=useState('');
   const [onlyDue,setOnlyDue]=useState(false);
@@ -44,19 +44,32 @@ function App(){
   const filtered=data.words.filter(w=>(!onlyDue||due.has(w.id))&&[w.term,w.reading,w.meaning].some(s=>s.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
   useEffect(()=>{
     if(!auth)return;
-    const {data:{subscription}}=auth.auth.onAuthStateChange((_event,next)=>{setSession(next); if(!next)setLoading(false);});
+    const {data:{subscription}}=auth.auth.onAuthStateChange((event,next)=>{
+      setSession(next);
+      if(event==='PASSWORD_RECOVERY'){persistRecovery(true);setRecovery(true);setLoading(false);}
+      if(!next){
+        setLoading(false);setData({words:[],attempts:[]});setLoadError('');setForm(null);setRun(null);setImportOpen(false);
+        if(event==='SIGNED_OUT'){persistRecovery(false);setRecovery(false);}
+      }
+    });
     return ()=>subscription.unsubscribe();
   },[]);
   const userId=session?.user.id;
   const token=session?.access_token;
   useEffect(()=>{
+    if(recovery){setLoading(false);return;}
     if(!userId||!token)return;
     let active=true;
     setLoading(true);
     setLoadError('');
     api<Data>('/data',token).then(value=>{if(active)setData(value);}).catch(e=>{if(active)setLoadError(e.message);}).finally(()=>{if(active)setLoading(false);});
     return ()=>{active=false;};
-  },[userId,reload]);
+  },[userId,token,reload,recovery]);
+  function finishRecovery(){
+    persistRecovery(false);setRecovery(false);
+    window.history.replaceState(null,'',window.location.pathname+window.location.search);
+    setNotice('Đã cập nhật mật khẩu. Lần sau bạn có thể đăng nhập bằng email và mật khẩu mới.');
+  }
   function commit(next:Data){
     if(!auth)localStorage.setItem(storageKey,JSON.stringify(next));
     setData(next);
@@ -127,25 +140,15 @@ function App(){
     }catch(e){setError((e as Error).message);}
     finally{setBusy(false);}
   }
-  async function login(event:FormEvent){
-    event.preventDefault();
-    if(!auth||busy)return;
-    setBusy(true);setLoginMessage('');
-    try{
-      const result=await auth.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.origin}});
-      setLoginMessage(result.error?'Không gửi được liên kết. Hãy thử lại.':'Hãy kiểm tra email để mở liên kết đăng nhập.');
-    }catch{setLoginMessage('Không gửi được liên kết. Hãy thử lại.');}
-    finally{setBusy(false);}
-  }
   return <>
     <header className="top"><div className="top-inner">
       <div className="brand"><span lang="ja">語</span><strong>Kotoba<small>NHẬT–VIỆT</small></strong></div>
-      {(!auth||session)&&<nav aria-label="Điều hướng"><button className={page==='words'?'active':''} onClick={()=>navigate('words')}>Từ vựng</button><button className={page==='review'?'active':''} onClick={()=>navigate('review')}>Ôn tập</button></nav>}
+      {(!auth||session&&!recovery)&&<nav aria-label="Điều hướng"><button className={page==='words'?'active':''} onClick={()=>navigate('words')}>Từ vựng</button><button className={page==='review'?'active':''} onClick={()=>navigate('review')}>Ôn tập</button></nav>}
       {auth&&session?<button className="quiet" onClick={async()=>{const result=await auth!.auth.signOut();if(result.error){setNotice('Không thể đăng xuất. Hãy thử lại.');return;}setData({words:[],attempts:[]});setRun(null);setForm(null);setPage('words');setNotice('');}}>Đăng xuất</button>:!auth&&<span className="local">Lưu trên thiết bị này</span>}
     </div></header>
     <main>
-    {loading?<p role="status">Đang tải từ vựng…</p>:auth&&!session?
-      <section className="panel login"><h1>Đăng nhập</h1><form onSubmit={login}><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required/></label><button className="primary" disabled={busy}>Gửi liên kết đăng nhập</button></form><p role="status">{loginMessage}</p></section>
+    {loading?<p role="status">Đang tải từ vựng…</p>:auth&&(!session||recovery)?
+      <AuthPanel key={recovery?'recovery':'auth'} client={auth} recovery={recovery} hasSession={!!session} initialError={initialAuthError} onRecovered={finishRecovery} onCancelRecovery={()=>{persistRecovery(false);setRecovery(false);window.history.replaceState(null,'',window.location.pathname+window.location.search);}}/>
     :loadError?<section className="panel"><p className="error" role="alert">{loadError}</p><button className="secondary" onClick={()=>setReload(n=>n+1)}>Tải lại</button></section>
     :page==='words'?<>
       <div className="heading"><div><h1>Từ vựng</h1><p>{data.words.length} từ <span>·</span> {due.size} từ cần ôn lại</p></div><div className="heading-actions"><button className="secondary" onClick={()=>setImportOpen(true)}>↑ Import Excel</button><button className="primary" onClick={()=>open()}>＋ Thêm từ</button></div></div>

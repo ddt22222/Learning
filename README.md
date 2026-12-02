@@ -1,5 +1,18 @@
 # Kotoba · Từ vựng Nhật–Việt
 
+## Đăng nhập và tài khoản
+
+Màn hình tài khoản hỗ trợ email + mật khẩu, đăng ký có xác nhận email,
+quên mật khẩu và đăng nhập bằng liên kết email cho tài khoản hiện có.
+Người đã dùng magic link chọn **Quên mật khẩu** với cùng email để tạo mật khẩu;
+không cần tạo tài khoản mới và không mất dữ liệu cũ.
+
+Supabase → Authentication → URL Configuration phải có Site URL và Redirect URL
+là `https://learning-five-rho.vercel.app`; thêm `http://localhost:5173` cho local.
+Email đặt lại mật khẩu quay về trang chủ và mở form đặt mật khẩu mới.
+Mật khẩu chỉ gửi trực tiếp tới Supabase Auth, không lưu trong code hoặc backend.
+Chạy `npm test` trong `frontend` để kiểm tra các luồng xử lý tài khoản và import.
+
 ## Chạy bản dùng thử
 
 Yêu cầu Node.js 22.12+ hoặc 24+. Chạy trong thư mục `frontend`:

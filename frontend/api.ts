@@ -1,5 +1,10 @@
 import {createClient} from '@supabase/supabase-js';
 const env = import.meta.env;
+const callbackParams=new URLSearchParams(window.location.hash.slice(1));
+export const initialAuthError=callbackParams.has('error')?'Liên kết đăng nhập đã hết hạn hoặc không hợp lệ. Hãy yêu cầu liên kết mới.':'';
+export const initialRecovery=callbackParams.get('type')==='recovery'||readRecoveryFlag();
+function readRecoveryFlag(){try{return sessionStorage.getItem('kotoba-recovery')==='1';}catch{return false;}}
+export function persistRecovery(active:boolean){try{if(active)sessionStorage.setItem('kotoba-recovery','1');else sessionStorage.removeItem('kotoba-recovery');}catch{/* Storage can be unavailable. */}}
 export const auth = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_KEY
   ? createClient(env.VITE_SUPABASE_URL,env.VITE_SUPABASE_KEY) : null;
 export async function api<T>(path:string,token:string, body?:unknown, method='POST'):Promise<T> {
