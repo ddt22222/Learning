@@ -6,3 +6,4 @@ target/
 .env.*.local
 .maven-repository/
 .npm-cache/
+.openai/

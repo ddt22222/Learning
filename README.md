@@ -1,5 +1,18 @@
 # Kotoba · Từ vựng Nhật–Việt
 
+## Chạy lại backend
+
+Trong terminal đang chạy backend, nhấn **Ctrl + C** để dừng. Sau đó chạy:
+
+```powershell
+cd "D:\Tieng Nhat Web 3"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\backend\start.ps1
+```
+
+Nhập mật khẩu database khi được hỏi (ký tự được ẩn). Đợi log hiện **Started Kotoba**
+để xác nhận backend đã khởi động. Lệnh này chạy backend local; không khởi động lại
+dịch vụ trên Render.
+
 ## Tài khoản do backend Java quản lý
 
 Đăng ký và đăng nhập bằng email + mật khẩu, không dùng Supabase Auth, SMTP hay
@@ -32,6 +45,21 @@ Không xóa người dùng hoặc các bảng `auth.*` của Supabase trong quá
    `VITE_SUPABASE_URL` và `VITE_SUPABASE_KEY` không còn dùng và có thể xóa.
 4. Đăng nhập lại bằng email + mật khẩu cũ. Phiên Supabase cũ
    không chuyển sang hệ thống mới. Tài khoản vẫn giữ nguyên ID và từ vựng.
+
+## Quản trị viên đặt lại mật khẩu
+
+Tại thư mục dự án, chạy:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\backend\reset-password.ps1
+```
+
+Nhập email tài khoản, mật khẩu mới hai lần (ẩn ký tự), rồi mật khẩu database nếu
+được hỏi. Công cụ đọc kết nối trong `backend/.env.local`, chỉ cập nhật một tài khoản
+hiện có và thu hồi các phiên cũ; giữ nguyên ID, từ vựng và lịch sử ôn tập.
+Không cần backend đang chạy hoặc deploy lại để dùng công cụ này.
+Mật khẩu mới được băm BCrypt trước khi lưu, không ghi vào file hoặc gửi qua chat.
+Chỉ chủ dự án có quyền kết nối DB được dùng công cụ, sau khi xác minh tài khoản.
 
 ## Chạy local
 
