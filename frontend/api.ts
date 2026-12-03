@@ -43,7 +43,7 @@ function publish(session:AuthSession|null){
   listeners.forEach(listener=>listener(session));
 }
 function store(session:AuthSession|null){
-  // Persist only the session, never the one-time recovery code.
+  // Persist the session without storing the password.
   const value=session?JSON.stringify({access_token:session.access_token,expires_at:session.expires_at,user:session.user}):null;
   try{sessionStorage.removeItem(sessionKey);if(value)localStorage.setItem(sessionKey,value);else localStorage.removeItem(sessionKey);}
   catch{try{if(value)sessionStorage.setItem(sessionKey,value);else sessionStorage.removeItem(sessionKey);}catch{/* In-memory session when storage is blocked. */}}

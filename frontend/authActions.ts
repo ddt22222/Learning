@@ -1,7 +1,7 @@
-export type AuthMode='login'|'register'|'recover';
-export type AuthSession={access_token:string;expires_at:number;user:{id:string;email:string};recoveryCode?:string|null};
+export type AuthMode='login'|'register';
+export type AuthSession={access_token:string;expires_at:number;user:{id:string;email:string}};
 export type AuthRequest=(path:string,body:unknown)=>Promise<AuthSession>;
-type Input={email:string;password:string;confirmation:string;recoveryCode:string};
+type Input={email:string;password:string;confirmation:string};
 export async function submitAuth(request:AuthRequest,mode:AuthMode,input:Input){
   const email=input.email.trim();
   if(mode!=='login'){
@@ -9,6 +9,5 @@ export async function submitAuth(request:AuthRequest,mode:AuthMode,input:Input){
     if(new TextEncoder().encode(input.password).length>72)throw new Error('Mật khẩu tối đa 72 byte UTF-8.');
     if(input.password!==input.confirmation)throw new Error('Hai mật khẩu chưa khớp nhau.');
   }
-  if(mode==='recover'&&!input.recoveryCode.trim())throw new Error('Hãy nhập mã khôi phục đã lưu hoặc mã được chủ dự án cấp.');
-  return request(`/auth/${mode}`,{email,password:input.password,...(mode==='recover'?{recoveryCode:input.recoveryCode.trim()}:{})});
+  return request(`/auth/${mode}`,{email,password:input.password});
 }

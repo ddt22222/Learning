@@ -20,9 +20,6 @@ class AuthApi {
     record Credentials(@NotBlank @Email @Size(max=254) String email,@NotBlank @Size(max=72) String password) {
         @Override public String toString(){return "Credentials[REDACTED]";}
     }
-    record Recovery(@NotBlank @Email @Size(max=254) String email,@NotBlank @Size(max=100) String recoveryCode,@NotBlank @Size(max=72) String password) {
-        @Override public String toString(){return "Recovery[REDACTED]";}
-    }
     private final Accounts accounts;
     private final JdbcTemplate jdbc;
     AuthApi(Accounts accounts,JdbcTemplate jdbc){this.accounts=accounts;this.jdbc=jdbc;}
@@ -44,7 +41,6 @@ class AuthApi {
     }
     @PostMapping("/register") Accounts.Login register(@Valid @RequestBody Credentials body,HttpServletRequest request){rateLimit(body.email(),request);return accounts.register(body.email(),body.password());}
     @PostMapping("/login") Accounts.Login login(@Valid @RequestBody Credentials body,HttpServletRequest request){rateLimit(body.email(),request);return accounts.login(body.email(),body.password());}
-    @PostMapping("/recover") Accounts.Login recover(@Valid @RequestBody Recovery body,HttpServletRequest request){rateLimit(body.email(),request);return accounts.recover(body.email(),body.recoveryCode(),body.password());}
     @GetMapping("/me") Accounts.User me(@AuthenticationPrincipal OAuth2AuthenticatedPrincipal principal){return new Accounts.User(UUID.fromString(principal.getName()),principal.getAttribute("email"));}
     @PostMapping("/logout") Map<String,Boolean> logout(@RequestHeader("Authorization") String header){accounts.logout(header.substring(7));return Map.of("ok",true);}
     @ExceptionHandler(Accounts.Failure.class)

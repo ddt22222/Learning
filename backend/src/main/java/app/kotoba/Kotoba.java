@@ -32,7 +32,7 @@ public class Kotoba {
             .sessionManagement(config -> config.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(config -> config
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                .requestMatchers(HttpMethod.POST,"/api/auth/register","/api/auth/login","/api/auth/recover").permitAll()
+                .requestMatchers(HttpMethod.POST,"/api/auth/register","/api/auth/login").permitAll()
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().denyAll())
             .oauth2ResourceServer(config -> config.opaqueToken(token -> token.introspector(accounts)))

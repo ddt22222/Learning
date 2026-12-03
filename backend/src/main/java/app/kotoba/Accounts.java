@@ -24,10 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class Accounts implements OpaqueTokenIntrospector {
     record User(UUID id, String email) {}
-    record Login(String access_token, long expires_at, User user, String recoveryCode) {
+    record Login(String access_token, long expires_at, User user) {
         @Override public String toString(){return "Login[user="+user+", credentials=REDACTED]";}
     }
-    record Account(UUID id, String email, String passwordHash, String recoveryHash) {
+    record Account(UUID id, String email, String passwordHash) {
         @Override public String toString(){return "Account[id="+id+", credentials=REDACTED]";}
     }
     static class Failure extends RuntimeException {
@@ -54,16 +54,16 @@ class Accounts implements OpaqueTokenIntrospector {
         catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
     private List<Account> find(String email, boolean lock) {
-        return jdbc.query("select id,email,password_hash,recovery_hash from kotoba_accounts where email=?"+(lock?" for update":""),
-            (rs,row)->new Account(rs.getObject("id",UUID.class),rs.getString("email"),rs.getString("password_hash"),rs.getString("recovery_hash")),normalizeEmail(email));
+        return jdbc.query("select id,email,password_hash from kotoba_accounts where email=?"+(lock?" for update":""),
+            (rs,row)->new Account(rs.getObject("id",UUID.class),rs.getString("email"),rs.getString("password_hash")),normalizeEmail(email));
     }
     @Transactional
     public Login register(String email,String password) {
         validatePassword(password);
-        UUID id=UUID.randomUUID(); String code=randomToken(); String normalized=normalizeEmail(email);
-        int inserted=jdbc.update("insert into kotoba_accounts(id,email,password_hash,recovery_hash) values (?,?,?,?) on conflict (email) do nothing",id,normalized,passwords.encode(password),hash(code));
-        if(inserted==0)throw new Failure(HttpStatus.CONFLICT,"account_exists","Email này đã có tài khoản. Hãy đăng nhập hoặc khôi phục bằng mã; tài khoản cũ giữ nguyên dữ liệu.");
-        return session(new User(id,normalized),code);
+        UUID id=UUID.randomUUID(); String normalized=normalizeEmail(email);
+        int inserted=jdbc.update("insert into kotoba_accounts(id,email,password_hash) values (?,?,?) on conflict (email) do nothing",id,normalized,passwords.encode(password));
+        if(inserted==0)throw new Failure(HttpStatus.CONFLICT,"account_exists","Email này đã có tài khoản. Hãy đăng nhập bằng mật khẩu của bạn.");
+        return session(new User(id,normalized));
     }
     @Transactional
     public Login login(String email,String password) {
@@ -72,31 +72,15 @@ class Accounts implements OpaqueTokenIntrospector {
         String encoded=account==null||account.passwordHash()==null?dummyHash:account.passwordHash();
         boolean matches=password.getBytes(StandardCharsets.UTF_8).length<=72 && passwords.matches(password,encoded);
         if(!matches||account==null||account.passwordHash()==null)
-            throw new Failure(HttpStatus.UNAUTHORIZED,"invalid_credentials","Email hoặc mật khẩu chưa đúng. Tài khoản cũ chỉ dùng link email cần mã khôi phục do chủ dự án cấp.");
-        String code=null;
-        if(account.recoveryHash()==null){code=randomToken();jdbc.update("update kotoba_accounts set recovery_hash=? where id=?",hash(code),account.id());}
-        return session(new User(account.id(),account.email()),code);
+            throw new Failure(HttpStatus.UNAUTHORIZED,"invalid_credentials","Email hoặc mật khẩu chưa đúng. Hãy kiểm tra lại.");
+        return session(new User(account.id(),account.email()));
     }
-    @Transactional
-    public Login recover(String email,String recoveryCode,String newPassword) {
-        validatePassword(newPassword);
-        List<Account> found=find(email,true);
-        Account account=found.isEmpty()?null:found.getFirst();
-        String stored=account==null||account.recoveryHash()==null?hash("invalid"):account.recoveryHash();
-        boolean matches=MessageDigest.isEqual(stored.getBytes(StandardCharsets.US_ASCII),hash(recoveryCode.strip()).getBytes(StandardCharsets.US_ASCII));
-        if(!matches||account==null||account.recoveryHash()==null)
-            throw new Failure(HttpStatus.UNAUTHORIZED,"invalid_recovery","Email hoặc mã khôi phục không đúng, hoặc mã đã được sử dụng.");
-        String nextCode=randomToken();
-        jdbc.update("update kotoba_accounts set password_hash=?, recovery_hash=? where id=?",passwords.encode(newPassword),hash(nextCode),account.id());
-        jdbc.update("delete from kotoba_sessions where owner=?",account.id());
-        return session(new User(account.id(),account.email()),nextCode);
-    }
-    private Login session(User user,String code) {
+    private Login session(User user) {
         String token=randomToken(); Instant expiry=Instant.now().plus(7,ChronoUnit.DAYS);
         jdbc.update("delete from kotoba_sessions where expires_at<now()");
         jdbc.update("delete from kotoba_auth_limits where window_start<now()-interval '1 day'");
         jdbc.update("insert into kotoba_sessions(token_hash,owner,expires_at) values (?,?,?)",hash(token),user.id(),java.sql.Timestamp.from(expiry));
-        return new Login(token,expiry.getEpochSecond(),user,code);
+        return new Login(token,expiry.getEpochSecond(),user);
     }
     public void logout(String token) { jdbc.update("delete from kotoba_sessions where token_hash=?",hash(token)); }
     @Override
