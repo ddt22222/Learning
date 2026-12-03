@@ -1,90 +1,101 @@
 # Kotoba · Từ vựng Nhật–Việt
 
-## Đăng nhập và tài khoản
+## Tài khoản do backend Java quản lý
 
-Màn hình tài khoản hỗ trợ email + mật khẩu, đăng ký có xác nhận email,
-quên mật khẩu và đăng nhập bằng liên kết email cho tài khoản hiện có.
-Người đã dùng magic link chọn **Quên mật khẩu** với cùng email để tạo mật khẩu;
-không cần tạo tài khoản mới và không mất dữ liệu cũ.
+Đăng ký và đăng nhập bằng email + mật khẩu, không dùng Supabase Auth, SMTP hay
+liên kết Gmail. Supabase chỉ cung cấp PostgreSQL. Email là tên đăng nhập và không
+được xác minh quyền sở hữu qua email.
 
-Supabase → Authentication → URL Configuration phải có Site URL và Redirect URL
-là `https://learning-five-rho.vercel.app`; thêm `http://localhost:5173` cho local.
-Email đặt lại mật khẩu quay về trang chủ và mở form đặt mật khẩu mới.
-Mật khẩu chỉ gửi trực tiếp tới Supabase Auth, không lưu trong code hoặc backend.
-Chạy `npm test` trong `frontend` để kiểm tra các luồng xử lý tài khoản và import.
+- Mật khẩu được băm BCrypt; không lưu hoặc ghi log mật khẩu gốc.
+- Token phiên ngẫu nhiên 256 bit có hạn 7 ngày; database chỉ lưu SHA-256 của token.
+  Đăng xuất thu hồi phiên hiện tại. Trình duyệt lưu token để duy trì đăng nhập.
+- Khi đăng ký hoặc đăng nhập lần đầu sau chuyển đổi, ứng dụng hiển thị mã khôi phục
+  một lần. Hãy lưu riêng. Mã này dùng thay email khi quên mật khẩu.
+- Khôi phục thành công đổi mật khẩu, thu hồi mọi phiên cũ và cấp mã khôi phục mới.
+- Giới hạn thử đăng nhập/khôi phục: 10 lần/email và 120 lần/địa chỉ kết nối trong
+  15 phút. Không tin địa chỉ do client tự gửi qua header.
+- Từ vựng và lịch sử ôn tập vẫn được phân tách theo ID tài khoản đã xác thực.
 
-## Chạy bản dùng thử
+## Chuyển tài khoản cũ và cập nhật website
 
-Yêu cầu Node.js 22.12+ hoặc 24+. Chạy trong thư mục `frontend`:
+Migration `V3__local_accounts.sql` tạo các bảng tài khoản/phiên riêng trong schema
+`kotoba`, sao chép ID và email cũ một lần. Bản băm BCrypt của tài khoản đã xác nhận
+được giữ lại. Tài khoản cũ chỉ dùng link email không được phép tự đặt mật khẩu bằng
+cách nhập email vào đăng ký; cần quản trị viên cấp mã khôi phục sau khi xác minh.
+Không xóa người dùng hoặc các bảng `auth.*` của Supabase trong quá trình chuyển đổi.
+
+1. Đẩy code lên GitHub. Chờ Render deploy backend xong trước khi dùng frontend mới.
+   Flyway chạy V3 khi backend khởi động. Migration có thể chạy lại an toàn nếu các
+   bảng V3 đã được tạo qua Supabase; dữ liệu tài khoản hiện tại không bị ghi đè.
+2. Render giữ `KOTOBA_DB_URL`, `KOTOBA_DB_USER`, `KOTOBA_DB_PASSWORD`,
+   `KOTOBA_FRONTEND_ORIGIN`, `OPENAI_API_KEY` và `OPENAI_MODEL` như trước.
+   `KOTOBA_SUPABASE_ISSUER` không còn dùng.
+3. Vercel chỉ cần
+   `VITE_API_URL=https://learning-api-ax4r.onrender.com/api`.
+   `VITE_SUPABASE_URL` và `VITE_SUPABASE_KEY` không còn dùng và có thể xóa.
+4. Đăng nhập lại bằng email + mật khẩu cũ, lưu mã khôi phục mới. Phiên Supabase cũ
+   không chuyển sang hệ thống mới. Tài khoản vẫn giữ nguyên ID và từ vựng.
+
+## Cấp mã khôi phục cho tài khoản cũ
+
+Chỉ chủ dự án có mật khẩu database được chạy công cụ này trên máy của mình,
+sau khi xác minh người nhận sở hữu tài khoản. Công cụ không có endpoint công khai,
+không lưu mã vào file và không gửi email. Mỗi lần cấp mã sẽ hủy mã cũ và mọi phiên.
+
+Sau khi backend đã chạy migration V3, tại thư mục dự án:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\backend\issue-recovery.ps1
+```
+
+Nhập email rồi mật khẩu DB khi được hỏi. Công cụ chỉ đọc `backend/.env.local` hoặc
+biến môi trường của máy. Mã hiện một lần trong terminal: dùng **Quên mật khẩu** trên
+website với email đó và mã vừa cấp. Không đăng mã lên GitHub hoặc gửi công khai.
+
+## Chạy local
+
+Yêu cầu Node.js 22.12+ hoặc 24+, Java 21+, Maven 3.9+.
+
+1. Sao chép `backend/.env.example` thành `backend/.env.local`, điền kết nối JDBC
+   Session pooler cổng **5432** với `sslmode=require`, username và frontend origin.
+   Tài khoản DB phải sở hữu và có quyền tạo bảng trong schema `kotoba`.
+2. Chạy backend tại thư mục dự án (script hỏi mật khẩu DB bằng ô nhập ẩn):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\backend\start.ps1
+```
+
+3. Sao chép `frontend/.env.example` thành `frontend/.env.local`, đặt
+   `VITE_API_URL=http://localhost:8080/api`, sau đó chạy trong `frontend`:
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Mở địa chỉ Vite in ra. Bản dùng thử có 10 từ mẫu và lưu dữ liệu trong trình duyệt hiện tại. Dữ liệu này tách riêng với dữ liệu tài khoản. Bản dựng tĩnh được tạo bằng `npm run build` và nằm ở `dist/` ngoài thư mục frontend.
+`VITE_AUTH_MODE=server` là chế độ mặc định. Để thử giao diện không cần backend,
+đặt `VITE_AUTH_MODE=demo`, khởi động lại Vite. Chế độ demo có 10 từ mẫu và lưu trong
+trình duyệt; không tự chuyển dữ liệu demo vào tài khoản.
+`npm run build` tạo `frontend/dist`. Cache Maven của script nằm trên ổ D trong
+`.maven-repository` và được Git bỏ qua.
 
-## Bật đồng bộ và AI
+Với DB mới chưa có bảng, để `KOTOBA_DB_BASELINE=false` (mặc định). Riêng DB đã được
+tạo sẵn đúng hai bảng V1, dùng `KOTOBA_DB_BASELINE=true` để Flyway ghi nhận V1 lần
+đầu. Không dùng baseline để bỏ qua schema không tương thích.
 
-## Import từ Excel
+## Import Excel và AI
 
-Trong màn hình **Từ vựng**, chọn **Import Excel**, chọn file `.xlsx`, `.xls`
-hoặc `.csv`, chọn sheet và xem trước rồi bấm **Nhập … từ**.
+Chọn **Import Excel**, chọn file `.xlsx`, `.xls` hoặc `.csv`, chọn sheet và xem
+trước rồi bấm **Nhập … từ**. Cần cột **Từ vựng** và **Nghĩa**; **Cách đọc**,
+**Ví dụ**, **Bản dịch** có thể để trống. Ô Ví dụ có thể gồm `Câu: …` và `Dịch: …`.
+Từ trùng và dòng lỗi được đánh dấu và bỏ qua, không ghi đè từ cũ. Tối đa 10 MB và
+1.000 dòng/lượt. Import không gọi AI.
 
-- Hàng tiêu đề cần có **Từ vựng** và **Nghĩa**; thứ tự cột tùy ý.
-- **Cách đọc**, **Ví dụ**, **Bản dịch** là các cột không bắt buộc.
-- Ví dụ có thể chứa hai dòng `Câu: …` và `Dịch: …` trong cùng một ô.
-  Nếu có cột Bản dịch riêng thì ưu tiên cột đó.
-- Dòng thiếu dữ liệu, quá giới hạn độ dài hoặc trùng từ sẽ được đánh dấu và bỏ qua.
-  Dữ liệu cũ không bị ghi đè. Mỗi file tối đa 10 MB, mỗi lượt tối đa 1.000 dòng.
-- Khi đăng nhập, các từ được lưu qua backend vào Supabase. Chế độ dùng thử lưu
-  trong trình duyệt. Import không gọi AI và không cần credit OpenAI.
+`OPENAI_API_KEY` chỉ đặt ở backend. Có thể để trống nếu nhập tay hoặc import Excel.
+Gợi ý AI chỉ điền những ô còn trống, giữ nội dung người dùng đã nhập.
 
-Sau khi cập nhật tính năng, khởi động lại backend để có API `/api/words/import`.
-Chạy `npm test` trong `frontend` để kiểm tra đọc Excel và xử lý các dòng nhập.
+## Kiểm tra
 
-### Kết nối local với LearningEveryday
-
-Frontend đã cấu hình dự án `erafowuqkdmlkzckdtgb` trong `frontend/.env.local`.
-Database có schema riêng `kotoba` với hai bảng `kotoba_vocabulary` và
-`kotoba_review_attempts`. Trình duyệt chỉ gọi API Java; schema này không cấp
-quyền truy cập trực tiếp cho `anon` hoặc `authenticated`.
-
-1. Trong Supabase → Connect → Session pooler → JDBC, lấy host ở cổng **5432**.
-   Điền host vào `KOTOBA_DB_URL` trong `backend/.env.local` và kiểm tra username.
-   Giữ `sslmode=require`. Không dùng transaction pooler cổng 6543 cho Hibernate.
-2. Trong Authentication → URL Configuration, đặt Site URL là
-   `http://localhost:5173` và thêm `http://localhost:5173` vào Redirect URLs.
-3. Mở PowerShell tại thư mục dự án và chạy
-   `powershell -NoProfile -ExecutionPolicy Bypass -File ./backend/start.ps1`.
-   Tham số Bypass chỉ áp dụng cho tiến trình này, không đổi policy của máy. Script hỏi
-   mật khẩu PostgreSQL bằng ô nhập ẩn. Không cần lưu hoặc gửi mật khẩu vào chat.
-   Maven lưu dependency trong `.maven-repository` trên ổ D.
-4. Chạy lại `npm run dev` trong `frontend`, sau đó đăng nhập bằng email.
-   Dữ liệu tài khoản ban đầu trống; 10 từ mẫu của chế độ thử không tự chuyển vào DB.
-
-Hai bảng V1 đã được tạo qua Supabase. Riêng cấu hình local này bật
-`KOTOBA_DB_BASELINE=true` để Flyway ghi nhận schema ở phiên bản 1 khi khởi động
-lần đầu, rồi chạy các migration tiếp theo. Với database mới chưa tạo bảng,
-để biến này là `false`. Không dùng baseline để bỏ qua lỗi schema khác cấu trúc.
-Khóa OpenAI có thể bổ sung sau trong backend; nhập từ và ôn tập không cần khóa AI.
-
-Yêu cầu Java 21, Maven 3.9+ và một dự án Supabase PostgreSQL. Dùng dự án hoặc schema dành cho Kotoba, chưa có lịch sử Flyway khác.
-
-1. Cấu hình Supabase Auth dùng email magic link, khóa ký JWT bất đối xứng ES256 hoặc RS256, và cho phép URL frontend trong phần Redirect URLs.
-2. Đặt các biến môi trường cho backend rồi chạy `mvn spring-boot:run` trong thư mục `backend`. Tài khoản JDBC là tài khoản máy chủ có quyền tạo và sở hữu các bảng của Flyway. Với Supabase, dùng JDBC URL hỗ trợ SSL. Spring Boot cần chạy ở nơi kết nối được PostgreSQL và OpenAI.
-3. Sao chép `frontend/.env.example` thành `frontend/.env.local`, nhập URL dự án, publishable key và URL API. Chạy lại Vite hoặc build lại khi đổi biến frontend. Dùng HTTPS cho frontend và API khi triển khai.
-
-| Biến backend | Giá trị |
-|---|---|
-| `KOTOBA_DB_URL` | JDBC URL, ví dụ `jdbc:postgresql://HOST:5432/postgres?sslmode=require` |
-| `KOTOBA_DB_USER` | Tên tài khoản PostgreSQL |
-| `KOTOBA_DB_PASSWORD` | Mật khẩu từ cấu hình triển khai |
-| `KOTOBA_SUPABASE_ISSUER` | `https://PROJECT.supabase.co/auth/v1` |
-| `KOTOBA_FRONTEND_ORIGIN` | Origin của frontend, ví dụ `http://localhost:5173` |
-| `OPENAI_API_KEY` | Khóa OpenAI. Có thể để trống nếu chỉ dùng nhập tay |
-| `OPENAI_MODEL` | Tùy chọn, mặc định `gpt-4o-mini` |
-
-Cơ sở dữ liệu tách dữ liệu theo ID tài khoản lấy từ JWT đã xác thực. Trình duyệt giao tiếp với API Spring Boot. Khóa OpenAI và mật khẩu PostgreSQL chỉ có ở backend.
-
-Khi bấm **Gợi ý bằng AI**, API gửi từ tiếng Nhật đến OpenAI và nhận lại cách đọc, nghĩa, ví dụ và bản dịch. Người học có thể sửa tất cả nội dung trước khi lưu.
+Chạy `npm test` và `npm run build` trong `frontend`.
+Chạy `mvn test` trong `backend`; khi dùng cache ổ D, thêm
+`-Dmaven.repo.local="D:\Tieng Nhat Web 3\.maven-repository"`.

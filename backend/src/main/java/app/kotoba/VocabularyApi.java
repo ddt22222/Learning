@@ -11,7 +11,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.core.OAuth2AuthenticatedPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -45,7 +45,7 @@ class VocabularyApi {
 
     @GetMapping("/data")
     @Transactional(readOnly = true)
-    Data data(@AuthenticationPrincipal Jwt jwt) {
+    Data data(@AuthenticationPrincipal OAuth2AuthenticatedPrincipal jwt) {
         UUID owner = owner(jwt);
         var vocabulary = words.findAllByOwnerOrderByCreatedAtDescIdDesc(owner).stream().map(WordView::from).toList();
         var attempts = jdbc.query("""
@@ -58,19 +58,19 @@ class VocabularyApi {
 
     @PostMapping("/words")
     @ResponseStatus(HttpStatus.CREATED)
-    WordView add(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Fields fields) {
+    WordView add(@AuthenticationPrincipal OAuth2AuthenticatedPrincipal jwt, @Valid @RequestBody Fields fields) {
         return save(new Word(owner(jwt)), fields);
     }
 
     @PutMapping("/words/{id}")
-    WordView edit(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody Fields fields) {
+    WordView edit(@AuthenticationPrincipal OAuth2AuthenticatedPrincipal jwt, @PathVariable UUID id, @Valid @RequestBody Fields fields) {
         return save(words.findByIdAndOwner(id, owner(jwt))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)), fields);
     }
 
     @PostMapping("/words/import")
     @Transactional
-    ImportResult importWords(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ImportRequest request) {
+    ImportResult importWords(@AuthenticationPrincipal OAuth2AuthenticatedPrincipal jwt, @Valid @RequestBody ImportRequest request) {
         UUID owner = owner(jwt);
         var candidates = request.words().stream().map(fields -> {
             Word word = new Word(owner);
@@ -97,7 +97,7 @@ class VocabularyApi {
 
     @PostMapping("/attempts")
     @Transactional
-    Attempt review(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Attempt attempt) {
+    Attempt review(@AuthenticationPrincipal OAuth2AuthenticatedPrincipal jwt, @Valid @RequestBody Attempt attempt) {
         UUID owner = owner(jwt);
         if (words.findByIdAndOwner(attempt.wordId(), owner).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -118,7 +118,7 @@ class VocabularyApi {
     }
 
     @PostMapping("/suggest")
-    Suggestions.Result suggest(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody SuggestionRequest request) {
+    Suggestions.Result suggest(@AuthenticationPrincipal OAuth2AuthenticatedPrincipal jwt, @Valid @RequestBody SuggestionRequest request) {
         owner(jwt);
         return suggestions.generate(request.term().strip());
     }
@@ -132,9 +132,9 @@ class VocabularyApi {
         }
     }
 
-    private static UUID owner(Jwt jwt) {
+    private static UUID owner(OAuth2AuthenticatedPrincipal jwt) {
         try {
-            return UUID.fromString(jwt.getSubject());
+            return UUID.fromString(jwt.getName());
         } catch (IllegalArgumentException | NullPointerException invalid) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }

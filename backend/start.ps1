@@ -19,7 +19,7 @@ foreach ($line in Get-Content -LiteralPath $envPath -Encoding UTF8) {
     }
 }
 
-foreach ($name in @('KOTOBA_DB_URL', 'KOTOBA_DB_USER', 'KOTOBA_SUPABASE_ISSUER')) {
+foreach ($name in @('KOTOBA_DB_URL', 'KOTOBA_DB_USER')) {
     $value = [Environment]::GetEnvironmentVariable($name, 'Process')
     if (!$value -or $value -match 'YOUR_') { throw "Configure $name in backend/.env.local first." }
 }
